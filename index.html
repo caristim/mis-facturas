@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>Mis Facturas</title>
+<link rel="manifest" href="./manifest.json" />
+<meta name="theme-color" content="#E3B23C" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E3B23C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1-2 1z'/%3E%3Cpath d='M8 7h8M8 11h8M8 15h5'/%3E%3C/svg%3E" />
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
+
+  :root {
+    --bg: #10161D;
+    --surface: #1A222C;
+    --surface-raised: #212B36;
+    --line: #2B3642;
+    --text: #EDEFF2;
+    --text-muted: #8B98A6;
+    --overdue: #E5555A;
+    --soon: #E3B23C;
+    --ok: #4FAF6D;
+    --ink: #0D1218;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    font-family: 'Inter', sans-serif;
+    color: var(--text);
+    padding-bottom: 100px;
+  }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 28px 20px 20px; }
+  .header-row { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .icon-box {
+    width: 34px; height: 34px; border-radius: 9px; background: var(--surface-raised);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  h1 { font-size: 20px; font-weight: 700; margin: 0; flex: 1; }
+  .gear-btn {
+    width: 34px; height: 34px; border-radius: 9px; background: var(--surface-raised); border: none;
+    color: var(--text-muted); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+  }
+  .subtitle-row { display: flex; align-items: center; justify-content: space-between; margin: 0 0 20px 44px; gap: 8px; }
+  .subtitle { color: var(--text-muted); font-size: 13px; margin: 0; }
+  .subtitle .overdue-text { color: var(--overdue); }
+  .sync-badge { font-size: 11px; color: var(--text-muted); white-space: nowrap; font-weight: 500; }
+
+  .total-card {
+    background: linear-gradient(135deg, var(--surface-raised), var(--surface));
+    border-radius: 16px; padding: 18px 20px; margin-bottom: 20px; border: 1px solid var(--line);
+  }
+  .total-label { color: var(--text-muted); font-size: 12px; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .total-amount { font-size: 32px; font-weight: 700; font-family: 'JetBrains Mono', monospace; }
+
+  .filters { display: flex; gap: 6px; margin-bottom: 16px; }
+  .filter-btn {
+    padding: 7px 14px; border-radius: 20px; border: none; background: var(--surface);
+    color: var(--text-muted); font-size: 13px; font-weight: 600; cursor: pointer; font-family: 'Inter', sans-serif;
+  }
+  .filter-btn.active { background: var(--soon); color: var(--ink); }
+
+  .empty-state {
+    text-align: center; padding: 50px 20px; color: var(--text-muted);
+    background: var(--surface); border-radius: 14px;
+  }
+  .empty-state svg { margin-bottom: 10px; opacity: 0.5; }
+
+  .list { display: flex; flex-direction: column; gap: 6px; }
+
+  .ticket { position: relative; background: var(--surface); border-radius: 10px; overflow: hidden; transition: opacity .25s ease; }
+  .ticket.paid { opacity: 0.55; }
+  .ticket-inner { display: flex; align-items: stretch; }
+  .ticket-stripe { width: 6px; flex-shrink: 0; }
+  .ticket-content { flex: 1; padding: 9px 12px 9px 12px; min-width: 0; }
+  .ticket-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .ticket-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+  .ticket-name.paid { text-decoration: line-through; }
+  .ticket-status { font-size: 11px; margin-top: 1px; font-weight: 500; line-height: 1.25; }
+  .ticket-amount { font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 700; white-space: nowrap; text-align: right; }
+  .ticket-amounts { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+  .ticket-amount.secondary { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+  .ticket-bottom {
+    display: flex; justify-content: space-between; align-items: center; margin-top: 6px;
+    padding-top: 6px; border-top: 1px dashed var(--line);
+  }
+  .ticket-date { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--text-muted); letter-spacing: 0.3px; }
+  .ticket-actions { display: flex; gap: 6px; align-items: center; }
+  .icon-btn {
+    width: 24px; height: 24px; border-radius: 7px; border: none; background: transparent;
+    color: var(--text-muted); display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .btn-paid {
+    display: flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 7px; border: none;
+    background: var(--ok); color: var(--ink); font-weight: 600; font-size: 11px; cursor: pointer; font-family: 'Inter', sans-serif;
+  }
+  .btn-paid.reopen { background: var(--surface-raised); color: var(--text); }
+  .confirm-text { font-size: 11px; color: var(--text-muted); }
+  .confirm-btn {
+    padding: 4px 8px; border-radius: 7px; border: none; font-size: 11px; cursor: pointer; font-family: 'Inter', sans-serif;
+  }
+  .confirm-no { background: var(--surface-raised); color: var(--text); }
+  .confirm-yes { background: var(--overdue); color: #fff; font-weight: 600; }
+  .notch { position: absolute; left: -6px; top: 50%; transform: translateY(-50%); width: 12px; height: 12px; border-radius: 50%; background: var(--bg); }
+
+  .fab {
+    position: fixed; bottom: 24px; right: 20px; width: 56px; height: 56px; border-radius: 50%;
+    border: none; background: var(--soon); color: var(--ink); display: flex; align-items: center;
+    justify-content: center; box-shadow: 0 8px 24px rgba(227,178,60,0.35); cursor: pointer;
+  }
+
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none;
+    align-items: flex-end; justify-content: center; z-index: 50;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface); border-radius: 20px 20px 0 0; padding: 22px; width: 100%; max-width: 480px;
+    max-height: 88vh; overflow-y: auto;
+  }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .modal-header h2 { font-size: 17px; font-weight: 700; margin: 0; }
+  .close-btn { background: transparent; border: none; color: var(--text-muted); cursor: pointer; }
+  .field { margin-bottom: 14px; }
+  .field label { font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 6px; }
+  .field input, .field textarea {
+    width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--surface-raised); color: var(--text); font-size: 15px; font-family: 'Inter', sans-serif;
+    color-scheme: dark;
+  }
+  .field input.mono, .field textarea.mono { font-family: 'JetBrains Mono', monospace; font-size: 13px; }
+  .field-row { display: flex; gap: 12px; }
+  .field-row .field { flex: 1; }
+  .currency-toggle { display: flex; gap: 6px; }
+  .currency-btn {
+    flex: 1; padding: 10px 0; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-raised);
+    color: var(--text-muted); font-size: 13px; font-weight: 600; cursor: pointer; font-family: 'Inter', sans-serif;
+  }
+  .currency-btn.active { background: var(--soon); color: var(--ink); border-color: var(--soon); }
+  .error-msg { color: var(--overdue); font-size: 13px; margin-bottom: 10px; }
+  .help-text { font-size: 11.5px; color: var(--text-muted); margin: -6px 0 14px; line-height: 1.5; }
+  .help-text a { color: var(--soon); }
+  .submit-btn {
+    width: 100%; padding: 14px; border-radius: 12px; border: none; background: var(--soon);
+    color: var(--ink); font-size: 15px; font-weight: 700; cursor: pointer; font-family: 'Inter', sans-serif;
+  }
+  .secondary-btn {
+    width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: transparent;
+    color: var(--overdue); font-size: 14px; font-weight: 600; cursor: pointer; font-family: 'Inter', sans-serif; margin-top: 10px;
+  }
+  .status-line { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); margin-bottom: 16px; padding: 10px 12px; background: var(--surface-raised); border-radius: 10px; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="header-row">
+    <div class="icon-box">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E3B23C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>
+    </div>
+    <h1>Mis Facturas</h1>
+    <button class="gear-btn" id="gearBtn" aria-label="Sincronización">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+  <div class="subtitle-row">
+    <p class="subtitle" id="subtitle"></p>
+    <span class="sync-badge" id="syncBadge"></span>
+  </div>
+
+  <div class="total-card">
+    <div class="total-label">TOTAL PENDIENTE</div>
+    <div class="total-amount" id="totalAmount">$0,00</div>
+  </div>
+
+  <div class="filters">
+    <button class="filter-btn active" data-filter="pendientes">Pendientes</button>
+    <button class="filter-btn" data-filter="pagadas">Pagadas</button>
+    <button class="filter-btn" data-filter="todas">Todas</button>
+  </div>
+
+  <div id="list" class="list"></div>
+</div>
+
+<button class="fab" id="fabBtn" aria-label="Agregar factura">
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2>Nueva factura</h2>
+      <button class="close-btn" id="closeModal">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="field">
+      <label>Nombre</label>
+      <input type="text" id="inputNombre" placeholder="Ej: UTE, Antel, Alquiler…" />
+    </div>
+    <div class="field">
+      <label>Vencimiento</label>
+      <input type="date" id="inputFecha" />
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Importe $ (pesos)</label>
+        <input type="text" inputmode="decimal" class="mono" id="inputImporteUYU" placeholder="0.00" />
+      </div>
+      <div class="field">
+        <label>Importe US$ (dólares)</label>
+        <input type="text" inputmode="decimal" class="mono" id="inputImporteUSD" placeholder="0.00" />
+      </div>
+    </div>
+    <div style="font-size:11.5px;color:var(--text-muted);margin:-6px 0 14px;">Completá uno de los dos, o ambos si la factura tiene renglón en pesos y en dólares (ej: VISA).</div>
+    <div class="error-msg" id="errorMsg" style="display:none;"></div>
+    <button class="submit-btn" id="addBtn">Agregar factura</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="syncModalOverlay">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <h2>Sincronización en la nube</h2>
+      <button class="close-btn" id="closeSyncModal">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="status-line" id="syncStatusLine">○ Solo en este dispositivo</div>
+    <div class="help-text">
+      Pegá la <strong>URL del proyecto</strong> y la <strong>clave pública (anon/publishable)</strong> de tu proyecto de Supabase, y elegí un <strong>código de hogar</strong>. Usá el mismo código en todos los dispositivos.
+    </div>
+    <div class="field">
+      <label>Project URL</label>
+      <input type="text" class="mono" id="supaUrlInput" placeholder="https://xxxxxxxx.supabase.co" />
+    </div>
+    <div class="field">
+      <label>Clave pública (anon / publishable key)</label>
+      <input type="text" class="mono" id="supaKeyInput" placeholder="sb_publishable_... o eyJhbGciOi..." />
+    </div>
+    <div class="field">
+      <label>Código de hogar</label>
+      <input type="text" id="syncCodeInput" placeholder="ej: familia-perez" />
+    </div>
+    <div class="error-msg" id="syncError" style="display:none;"></div>
+    <button class="submit-btn" id="syncSaveBtn">Guardar y conectar</button>
+    <button class="secondary-btn" id="syncRemoveBtn" style="display:none;">Quitar sincronización</button>
+  </div>
+</div>
+
+<script type="module">
+  import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+  const STORAGE_KEY = 'facturas_app_data';
+  const SYNC_KEY = 'facturas_sync_config';
+  const TABLE = 'hogares';
+
+  // Config de sincronización por defecto (para no tener que ingresarla en cada dispositivo)
+  const DEFAULT_SYNC_CONFIG = {
+    url: 'https://snawkrquzmucytustkok.supabase.co',
+    key: 'sb_publishable_9e93r0CkILzoYYXVZ4Nfbg_Hb-nw_Ps',
+    code: 'hogar2026'
+  };
+
+  let bills = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  // Migración: facturas viejas tenían { importe, moneda } en vez de { importeUYU, importeUSD }
+  bills = bills.map(b => {
+    if (b.importeUYU !== undefined || b.importeUSD !== undefined) return b;
+    const migrated = { ...b, importeUYU: null, importeUSD: null };
+    if (b.moneda === 'USD') migrated.importeUSD = b.importe;
+    else migrated.importeUYU = b.importe;
+    delete migrated.importe;
+    delete migrated.moneda;
+    return migrated;
+  });
+  let filter = 'pendientes';
+
+  // ---------- Sincronización con Supabase ----------
+  let supabase = null, code = null, channel = null;
+  let syncStatus = 'off'; // off | connecting | on | error
+  let applyingRemote = false;
+
+  function localSave() { localStorage.setItem(STORAGE_KEY, JSON.stringify(bills)); }
+
+  function save() {
+    localSave();
+    render();
+    pushRemote();
+  }
+
+  async function pushRemote() {
+    if (!supabase || !code || applyingRemote) return;
+    try {
+      const { error } = await supabase
+        .from(TABLE)
+        .upsert({ codigo: code, bills, updated_at: new Date().toISOString() });
+      if (error) throw error;
+      syncStatus = 'on';
+    } catch (e) {
+      console.error('Error al guardar en Supabase:', e);
+      syncStatus = 'error';
+    }
+    updateSyncUI();
+  }
+
+  function getSyncConfig() {
+    try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); }
+    catch { return null; }
+  }
+  function setSyncConfig(cfg) { localStorage.setItem(SYNC_KEY, JSON.stringify(cfg)); }
+  function clearSyncConfig() {
+    localStorage.removeItem(SYNC_KEY);
+    if (channel && supabase) { supabase.removeChannel(channel); }
+    channel = null; supabase = null; code = null;
+    syncStatus = 'off';
+    updateSyncUI();
+  }
+
+  async function initSupabase(url, key, codeVal) {
+    try {
+      syncStatus = 'connecting';
+      updateSyncUI();
+
+      const client = createClient(url, key);
+      const { error: authError } = await client.auth.signInAnonymously();
+      if (authError) throw authError;
+
+      supabase = client;
+      code = codeVal;
+
+      const { data: row, error: selErr } = await supabase
+        .from(TABLE)
+        .select('bills')
+        .eq('codigo', code)
+        .maybeSingle();
+      if (selErr) throw selErr;
+
+      if (row) {
+        applyingRemote = true;
+        bills = row.bills || [];
+        localSave();
+        applyingRemote = false;
+        render();
+      } else {
+        const { error: upsertErr } = await supabase
+          .from(TABLE)
+          .upsert({ codigo: code, bills, updated_at: new Date().toISOString() });
+        if (upsertErr) throw upsertErr;
+      }
+
+      if (channel) supabase.removeChannel(channel);
+      channel = supabase
+        .channel('hogares-' + code)
+        .on('postgres_changes',
+          { event: '*', schema: 'public', table: TABLE, filter: `codigo=eq.${code}` },
+          (payload) => {
+            if (applyingRemote) return;
+            const newBills = payload.new && payload.new.bills;
+            if (newBills) {
+              applyingRemote = true;
+              bills = newBills;
+              localSave();
+              render();
+              applyingRemote = false;
+            }
+          }
+        )
+        .subscribe();
+
+      syncStatus = 'on';
+      updateSyncUI();
+      return true;
+    } catch (e) {
+      console.error('Error al conectar con Supabase:', e);
+      syncStatus = 'error';
+      updateSyncUI();
+      return false;
+    }
+  }
+
+  function updateSyncUI() {
+    const map = {
+      off:        { text: 'Solo en este dispositivo', color: 'var(--text-muted)', dot: '○' },
+      connecting: { text: 'Conectando…',              color: 'var(--soon)',       dot: '◐' },
+      on:         { text: 'Sincronizado',              color: 'var(--ok)',        dot: '●' },
+      error:      { text: 'Error de sincronización',   color: 'var(--overdue)',   dot: '●' },
+    };
+    const s = map[syncStatus];
+    const badge = document.getElementById('syncBadge');
+    if (badge) badge.innerHTML = `<span style="color:${s.color}">${s.dot}</span> ${s.text}`;
+    const line = document.getElementById('syncStatusLine');
+    if (line) line.innerHTML = `<span style="color:${s.color}">${s.dot}</span> ${s.text}`;
+  }
+
+  // ---------- Lógica original de la app ----------
+  function daysUntil(dateStr) {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const due = new Date(dateStr + 'T00:00:00');
+    return Math.round((due - today) / 86400000);
+  }
+  function formatDate(dateStr) {
+    const d = new Date(dateStr + 'T00:00:00');
+    return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+  function formatMoney(n) {
+    return new Intl.NumberFormat('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+  }
+  function statusOf(bill) {
+    if (bill.pagada) return { label: 'Pagada', color: 'var(--ok)' };
+    const d = daysUntil(bill.vencimiento);
+    if (d < 0) return { label: `Vencida hace ${Math.abs(d)} día${Math.abs(d)===1?'':'s'}`, color: 'var(--overdue)' };
+    if (d === 0) return { label: 'Vence hoy', color: 'var(--overdue)' };
+    if (d <= 7) return { label: `Vence en ${d} día${d===1?'':'s'}`, color: 'var(--soon)' };
+    return { label: `Vence en ${d} días`, color: 'var(--text-muted)' };
+  }
+
+  function render() {
+    const pendientes = bills.filter(b => !b.pagada);
+    const totalUYU = pendientes.reduce((s,b) => s + (b.importeUYU || 0), 0);
+    const totalUSD = pendientes.reduce((s,b) => s + (b.importeUSD || 0), 0);
+    const vencidas = pendientes.filter(b => daysUntil(b.vencimiento) < 0).length;
+
+    const totalAmountEl = document.getElementById('totalAmount');
+    if (totalUSD > 0) {
+      totalAmountEl.innerHTML = `$${formatMoney(totalUYU)} <span style="font-size:16px;color:var(--text-muted);font-weight:600;">+ US$${formatMoney(totalUSD)}</span>`;
+    } else {
+      totalAmountEl.textContent = '$' + formatMoney(totalUYU);
+    }
+
+    document.getElementById('subtitle').innerHTML =
+      `${pendientes.length} pendiente${pendientes.length===1?'':'s'}` +
+      (vencidas > 0 ? ` · <span class="overdue-text">${vencidas} vencida${vencidas===1?'':'s'}</span>` : '');
+
+    let list = [...bills];
+    if (filter === 'pendientes') list = list.filter(b => !b.pagada);
+    if (filter === 'pagadas') list = list.filter(b => b.pagada);
+    list.sort((a,b) => {
+      if (a.pagada !== b.pagada) return a.pagada ? 1 : -1;
+      return new Date(a.vencimiento) - new Date(b.vencimiento);
+    });
+
+    const listEl = document.getElementById('list');
+    if (list.length === 0) {
+      listEl.innerHTML = `<div class="empty-state">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+        <div style="font-size:14px;">${filter==='pendientes' ? 'No tenés facturas pendientes. ¡Bien ahí!' : 'No hay facturas para mostrar.'}</div>
+      </div>`;
+      return;
+    }
+
+    listEl.innerHTML = list.map(bill => {
+      const status = statusOf(bill);
+      const tieneAmbas = bill.importeUYU && bill.importeUSD;
+      let amountsHtml;
+      if (tieneAmbas) {
+        amountsHtml = `
+          <div class="ticket-amounts">
+            <div class="ticket-amount">$${formatMoney(bill.importeUYU)}</div>
+            <div class="ticket-amount secondary">US$${formatMoney(bill.importeUSD)}</div>
+          </div>`;
+      } else if (bill.importeUSD) {
+        amountsHtml = `<div class="ticket-amount">US$${formatMoney(bill.importeUSD)}</div>`;
+      } else {
+        amountsHtml = `<div class="ticket-amount">$${formatMoney(bill.importeUYU || 0)}</div>`;
+      }
+      return `
+      <div class="ticket ${bill.pagada ? 'paid' : ''}" data-id="${bill.id}">
+        <div class="ticket-inner">
+          <div class="ticket-stripe" style="background:${status.color}"></div>
+          <div class="ticket-content">
+            <div class="ticket-top">
+              <div style="min-width:0;">
+                <div class="ticket-name ${bill.pagada?'paid':''}">${bill.nombre}</div>
+                <div class="ticket-status" style="color:${status.color}">${status.label}</div>
+              </div>
+              ${amountsHtml}
+            </div>
+            <div class="ticket-bottom">
+              <div class="ticket-date">VENCE ${formatDate(bill.vencimiento).toUpperCase()}</div>
+              <div class="ticket-actions" data-actions>
+                <button class="icon-btn" data-delete-start>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg>
+                </button>
+                <button class="btn-paid ${bill.pagada?'reopen':''}" data-toggle-paid>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg>
+                  ${bill.pagada ? 'Reabrir' : 'Marcar pagada'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notch"></div>
+      </div>`;
+    }).join('');
+
+    listEl.querySelectorAll('[data-toggle-paid]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = e.target.closest('.ticket').dataset.id;
+        bills = bills.map(b => b.id === id ? {...b, pagada: !b.pagada} : b);
+        save();
+      });
+    });
+
+    listEl.querySelectorAll('[data-delete-start]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const actionsEl = e.target.closest('[data-actions]');
+        const id = e.target.closest('.ticket').dataset.id;
+        actionsEl.innerHTML = `
+          <span class="confirm-text">¿Eliminar?</span>
+          <button class="confirm-btn confirm-no" data-cancel>No</button>
+          <button class="confirm-btn confirm-yes" data-confirm>Sí</button>
+        `;
+        actionsEl.querySelector('[data-cancel]').addEventListener('click', render);
+        actionsEl.querySelector('[data-confirm]').addEventListener('click', () => {
+          bills = bills.filter(b => b.id !== id);
+          save();
+        });
+      });
+    });
+  }
+
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      filter = btn.dataset.filter;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      render();
+    });
+  });
+
+  const overlay = document.getElementById('modalOverlay');
+  document.getElementById('fabBtn').addEventListener('click', () => overlay.classList.add('open'));
+  document.getElementById('closeModal').addEventListener('click', () => overlay.classList.remove('open'));
+  overlay.addEventListener('click', () => overlay.classList.remove('open'));
+
+  document.getElementById('addBtn').addEventListener('click', () => {
+    const nombre = document.getElementById('inputNombre').value.trim();
+    const vencimiento = document.getElementById('inputFecha').value;
+    const rawUYU = document.getElementById('inputImporteUYU').value.replace(',', '.').trim();
+    const rawUSD = document.getElementById('inputImporteUSD').value.replace(',', '.').trim();
+    const importeUYU = rawUYU ? parseFloat(rawUYU) : null;
+    const importeUSD = rawUSD ? parseFloat(rawUSD) : null;
+    const errorEl = document.getElementById('errorMsg');
+
+    if (!nombre) { errorEl.textContent = 'Poné un nombre para la factura.'; errorEl.style.display = 'block'; return; }
+    if (!vencimiento) { errorEl.textContent = 'Elegí una fecha de vencimiento.'; errorEl.style.display = 'block'; return; }
+    if (rawUYU && (isNaN(importeUYU) || importeUYU <= 0)) { errorEl.textContent = 'El importe en pesos no es válido.'; errorEl.style.display = 'block'; return; }
+    if (rawUSD && (isNaN(importeUSD) || importeUSD <= 0)) { errorEl.textContent = 'El importe en dólares no es válido.'; errorEl.style.display = 'block'; return; }
+    if (!importeUYU && !importeUSD) { errorEl.textContent = 'Ingresá al menos un importe (pesos o dólares).'; errorEl.style.display = 'block'; return; }
+
+    bills.push({ id: Date.now().toString(), nombre, vencimiento, importeUYU, importeUSD, pagada: false });
+    document.getElementById('inputNombre').value = '';
+    document.getElementById('inputFecha').value = '';
+    document.getElementById('inputImporteUYU').value = '';
+    document.getElementById('inputImporteUSD').value = '';
+    errorEl.style.display = 'none';
+    overlay.classList.remove('open');
+    save();
+  });
+
+  // ---------- UI del modal de sincronización ----------
+  const syncOverlay = document.getElementById('syncModalOverlay');
+  document.getElementById('gearBtn').addEventListener('click', () => {
+    syncOverlay.classList.add('open');
+    const cfg = getSyncConfig();
+    document.getElementById('supaUrlInput').value = cfg?.url || '';
+    document.getElementById('supaKeyInput').value = cfg?.key || '';
+    document.getElementById('syncCodeInput').value = cfg?.code || '';
+    document.getElementById('syncRemoveBtn').style.display = cfg ? 'block' : 'none';
+    document.getElementById('syncError').style.display = 'none';
+  });
+  document.getElementById('closeSyncModal').addEventListener('click', () => syncOverlay.classList.remove('open'));
+  syncOverlay.addEventListener('click', () => syncOverlay.classList.remove('open'));
+
+  document.getElementById('syncSaveBtn').addEventListener('click', async () => {
+    const errorEl = document.getElementById('syncError');
+    errorEl.style.display = 'none';
+    const url = document.getElementById('supaUrlInput').value.trim();
+    const key = document.getElementById('supaKeyInput').value.trim();
+    const codeVal = document.getElementById('syncCodeInput').value.trim();
+
+    if (!url) { errorEl.textContent = 'Pegá la Project URL de Supabase.'; errorEl.style.display = 'block'; return; }
+    if (!key) { errorEl.textContent = 'Pegá la clave pública (anon/publishable).'; errorEl.style.display = 'block'; return; }
+    if (!codeVal) { errorEl.textContent = 'Poné un código de hogar (ej: familia-perez).'; errorEl.style.display = 'block'; return; }
+
+    const ok = await initSupabase(url, key, codeVal);
+    if (!ok) {
+      errorEl.textContent = 'No se pudo conectar. Revisá la URL, la clave, que la tabla "hogares" exista, que el inicio de sesión anónimo esté habilitado, y que tengas internet.';
+      errorEl.style.display = 'block';
+      return;
+    }
+    setSyncConfig({ url, key, code: codeVal });
+    document.getElementById('syncRemoveBtn').style.display = 'block';
+    syncOverlay.classList.remove('open');
+  });
+
+  document.getElementById('syncRemoveBtn').addEventListener('click', () => {
+    clearSyncConfig();
+    document.getElementById('supaUrlInput').value = '';
+    document.getElementById('supaKeyInput').value = '';
+    document.getElementById('syncCodeInput').value = '';
+    document.getElementById('syncRemoveBtn').style.display = 'none';
+  });
+
+  // ---------- Arranque ----------
+  updateSyncUI();
+  render();
+  (async function bootSync() {
+    let cfg = getSyncConfig();
+    if (!cfg || !cfg.url || !cfg.key || !cfg.code) {
+      // Primera vez en este dispositivo: usar la configuración por defecto
+      cfg = DEFAULT_SYNC_CONFIG;
+      setSyncConfig(cfg);
+      updateSyncUI();
+    }
+    await initSupabase(cfg.url, cfg.key, cfg.code);
+  })();
+
+  // ---------- Registro del Service Worker (PWA) ----------
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js').catch(err => {
+        console.error('Error al registrar el service worker:', err);
+      });
+    });
+  }
+</script>
+</body>
+</html>
