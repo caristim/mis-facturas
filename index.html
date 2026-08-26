@@ -229,15 +229,7 @@
     </div>
     <div class="status-line" id="syncStatusLine">○ Solo en este dispositivo</div>
     <div class="help-text">
-      Pegá la <strong>URL del proyecto</strong> y la <strong>clave pública (anon/publishable)</strong> de tu proyecto de Supabase, y elegí un <strong>código de hogar</strong>. Usá el mismo código en todos los dispositivos.
-    </div>
-    <div class="field">
-      <label>Project URL</label>
-      <input type="text" class="mono" id="supaUrlInput" placeholder="https://xxxxxxxx.supabase.co" />
-    </div>
-    <div class="field">
-      <label>Clave pública (anon / publishable key)</label>
-      <input type="text" class="mono" id="supaKeyInput" placeholder="sb_publishable_... o eyJhbGciOi..." />
+      Poné un <strong>código de hogar</strong> y usá el mismo en todos los dispositivos que quieras que compartan las mismas facturas. Si dejás esto vacío, la app funciona solo en este dispositivo, sin compartir nada.
     </div>
     <div class="field">
       <label>Código de hogar</label>
@@ -273,12 +265,11 @@
   const VAPID_PUBLIC_KEY = 'BEdDFU-jW0JDEUoSMum4bWr0ljt1BI_sBI0kI6oEgGvgedENGzmb1GIEKNDuB_LeekorkOIdiE1OXXP_tVi6iNw';
   const PUSH_TABLE = 'push_subscriptions';
 
-  // Config de sincronización por defecto (para no tener que ingresarla en cada dispositivo)
-  const DEFAULT_SYNC_CONFIG = {
-    url: 'https://snawkrquzmucytustkok.supabase.co',
-    key: 'sb_publishable_9e93r0CkILzoYYXVZ4Nfbg_Hb-nw_Ps',
-    code: 'hogar2026'
-  };
+  // Credenciales fijas del proyecto de Supabase (son las mismas para todos los
+  // dispositivos/miembros de la familia; ya no se piden ni se muestran en la UI).
+  // Lo único que distingue los datos de cada persona es el "código de hogar".
+  const SUPABASE_URL = 'https://snawkrquzmucytustkok.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_9e93r0CkILzoYYXVZ4Nfbg_Hb-nw_Ps';
 
   let bills = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
   // Migración: facturas viejas tenían { importe, moneda } en vez de { importeUYU, importeUSD }
@@ -671,8 +662,6 @@
   document.getElementById('gearBtn').addEventListener('click', () => {
     syncOverlay.classList.add('open');
     const cfg = getSyncConfig();
-    document.getElementById('supaUrlInput').value = cfg?.url || '';
-    document.getElementById('supaKeyInput').value = cfg?.key || '';
     document.getElementById('syncCodeInput').value = cfg?.code || '';
     document.getElementById('syncRemoveBtn').style.display = cfg ? 'block' : 'none';
     document.getElementById('syncError').style.display = 'none';
@@ -685,29 +674,23 @@
   document.getElementById('syncSaveBtn').addEventListener('click', async () => {
     const errorEl = document.getElementById('syncError');
     errorEl.style.display = 'none';
-    const url = document.getElementById('supaUrlInput').value.trim();
-    const key = document.getElementById('supaKeyInput').value.trim();
     const codeVal = document.getElementById('syncCodeInput').value.trim();
 
-    if (!url) { errorEl.textContent = 'Pegá la Project URL de Supabase.'; errorEl.style.display = 'block'; return; }
-    if (!key) { errorEl.textContent = 'Pegá la clave pública (anon/publishable).'; errorEl.style.display = 'block'; return; }
     if (!codeVal) { errorEl.textContent = 'Poné un código de hogar (ej: familia-perez).'; errorEl.style.display = 'block'; return; }
 
-    const ok = await initSupabase(url, key, codeVal);
+    const ok = await initSupabase(SUPABASE_URL, SUPABASE_ANON_KEY, codeVal);
     if (!ok) {
-      errorEl.textContent = 'No se pudo conectar. Revisá la URL, la clave, que la tabla "hogares" exista, que el inicio de sesión anónimo esté habilitado, y que tengas internet.';
+      errorEl.textContent = 'No se pudo conectar. Revisá tu conexión a internet e intentá de nuevo.';
       errorEl.style.display = 'block';
       return;
     }
-    setSyncConfig({ url, key, code: codeVal });
+    setSyncConfig({ code: codeVal });
     document.getElementById('syncRemoveBtn').style.display = 'block';
     syncOverlay.classList.remove('open');
   });
 
   document.getElementById('syncRemoveBtn').addEventListener('click', () => {
     clearSyncConfig();
-    document.getElementById('supaUrlInput').value = '';
-    document.getElementById('supaKeyInput').value = '';
     document.getElementById('syncCodeInput').value = '';
     document.getElementById('syncRemoveBtn').style.display = 'none';
   });
@@ -716,14 +699,13 @@
   updateSyncUI();
   render();
   (async function bootSync() {
-    let cfg = getSyncConfig();
-    if (!cfg || !cfg.url || !cfg.key || !cfg.code) {
-      // Primera vez en este dispositivo: usar la configuración por defecto
-      cfg = DEFAULT_SYNC_CONFIG;
-      setSyncConfig(cfg);
-      updateSyncUI();
+    // Un dispositivo nuevo arranca SIN sincronizar y sin ver facturas de nadie más.
+    // Solo se conecta si ya había un código guardado en este dispositivo
+    // (de una conexión anterior), nunca automáticamente con un código por defecto.
+    const cfg = getSyncConfig();
+    if (cfg && cfg.code) {
+      await initSupabase(SUPABASE_URL, SUPABASE_ANON_KEY, cfg.code);
     }
-    await initSupabase(cfg.url, cfg.key, cfg.code);
   })();
 
   // ---------- Registro del Service Worker (PWA) ----------
