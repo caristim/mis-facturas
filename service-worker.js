@@ -1,5 +1,5 @@
 // service-worker.js
-const CACHE_NAME = 'facturas-v1';
+const CACHE_NAME = 'facturas-v2';
 const urlsToCache = [
   './',
   './index.html',
@@ -8,6 +8,10 @@ const urlsToCache = [
 
 // Instalar el service worker
 self.addEventListener('install', event => {
+  // Hace que la versión nueva del service worker pase a "esperando" -> "activa"
+  // de inmediato, en vez de quedar guardada hasta que se cierren todas las
+  // pestañas. Así, cuando subís un cambio, con recargar una vez alcanza.
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => {
@@ -34,7 +38,7 @@ self.addEventListener('fetch', event => {
 
 // Actualizar el cache
 self.addEventListener('activate', event => {
-  const cacheWhitelist = ['facturas-v1'];
+  const cacheWhitelist = [CACHE_NAME];
   event.waitUntil(
     caches.keys().then(cacheNames => {
       return Promise.all(
@@ -44,7 +48,9 @@ self.addEventListener('activate', event => {
           }
         })
       );
-    })
+    }).then(() => self.clients.claim())
+    // clients.claim(): el service worker nuevo toma control de las pestañas
+    // ya abiertas sin esperar a que las cierren y vuelvan a abrir.
   );
 });
 
