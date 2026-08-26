@@ -1,0 +1,30 @@
+name: Avisos de vencimiento
+
+on:
+  schedule:
+    # 12:00 UTC = 09:00 en Uruguay (UTC-3, sin horario de verano actualmente).
+    # Ajustá la hora cambiando el primer número (en UTC).
+    - cron: '0 12 * * *'
+  workflow_dispatch: {}  # permite ejecutarlo manualmente desde la pestaña "Actions" para probar
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependencias
+        run: npm install @supabase/supabase-js web-push
+
+      - name: Revisar vencimientos y enviar avisos
+        run: node scripts/send-reminders.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
