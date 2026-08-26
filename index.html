@@ -246,6 +246,17 @@
     <div class="error-msg" id="syncError" style="display:none;"></div>
     <button class="submit-btn" id="syncSaveBtn">Guardar y conectar</button>
     <button class="secondary-btn" id="syncRemoveBtn" style="display:none;">Quitar sincronización</button>
+
+    <div style="height:1px;background:var(--line);margin:20px 0;"></div>
+
+    <h2 style="font-size:15px;font-weight:700;margin:0 0 10px;">Avisos de vencimiento</h2>
+    <div class="status-line" id="notifStatusLine">○ Avisos desactivados</div>
+    <div class="help-text">
+      Te avisamos con una notificación el día que vence una factura (aunque tengas la app cerrada). Requiere tener la sincronización configurada arriba.
+    </div>
+    <div class="error-msg" id="notifError" style="display:none;"></div>
+    <button class="submit-btn" id="enableNotifsBtn">Activar avisos</button>
+    <button class="secondary-btn" id="disableNotifsBtn" style="display:none;">Desactivar avisos</button>
   </div>
 </div>
 
@@ -255,6 +266,12 @@
   const STORAGE_KEY = 'facturas_app_data';
   const SYNC_KEY = 'facturas_sync_config';
   const TABLE = 'hogares';
+
+  // ---------- Config de avisos push ----------
+  // Clave pública VAPID (no es secreta, viaja al navegador). La privada vive
+  // solo en el secret de GitHub Actions que envía los avisos.
+  const VAPID_PUBLIC_KEY = 'BEdDFU-jW0JDEUoSMum4bWr0ljt1BI_sBI0kI6oEgGvgedENGzmb1GIEKNDuB_LeekorkOIdiE1OXXP_tVi6iNw';
+  const PUSH_TABLE = 'push_subscriptions';
 
   // Config de sincronización por defecto (para no tener que ingresarla en cada dispositivo)
   const DEFAULT_SYNC_CONFIG = {
@@ -392,6 +409,96 @@
     const line = document.getElementById('syncStatusLine');
     if (line) line.innerHTML = `<span style="color:${s.color}">${s.dot}</span> ${s.text}`;
   }
+
+  // ---------- Avisos push (independiente de la lógica original) ----------
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - base64String.length % 4) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = atob(base64);
+    return Uint8Array.from([...rawData].map(c => c.charCodeAt(0)));
+  }
+
+  async function getExistingPushSubscription() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
+    const reg = await navigator.serviceWorker.ready;
+    return reg.pushManager.getSubscription();
+  }
+
+  async function updateNotifUI() {
+    const line = document.getElementById('notifStatusLine');
+    const enableBtn = document.getElementById('enableNotifsBtn');
+    const disableBtn = document.getElementById('disableNotifsBtn');
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      line.innerHTML = '<span style="color:var(--overdue)">●</span> Tu navegador no soporta avisos push';
+      enableBtn.style.display = 'none';
+      disableBtn.style.display = 'none';
+      return;
+    }
+    const sub = await getExistingPushSubscription();
+    if (sub && Notification.permission === 'granted') {
+      line.innerHTML = '<span style="color:var(--ok)">●</span> Avisos activados';
+      enableBtn.style.display = 'none';
+      disableBtn.style.display = 'block';
+    } else {
+      line.innerHTML = '<span style="color:var(--text-muted)">○</span> Avisos desactivados';
+      enableBtn.style.display = 'block';
+      disableBtn.style.display = 'none';
+    }
+  }
+
+  document.getElementById('enableNotifsBtn').addEventListener('click', async () => {
+    const errorEl = document.getElementById('notifError');
+    errorEl.style.display = 'none';
+    if (!supabase || !code) {
+      errorEl.textContent = 'Primero configurá y guardá la sincronización de arriba.';
+      errorEl.style.display = 'block';
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        errorEl.textContent = 'No se dieron permisos de notificación en el navegador.';
+        errorEl.style.display = 'block';
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        });
+      }
+      const json = sub.toJSON();
+      const { error } = await supabase.from(PUSH_TABLE).upsert({
+        codigo: code,
+        endpoint: json.endpoint,
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth
+      }, { onConflict: 'endpoint' });
+      if (error) throw error;
+      await updateNotifUI();
+    } catch (e) {
+      console.error('Error al activar avisos:', e);
+      errorEl.textContent = 'No se pudo activar el aviso. Probá de nuevo.';
+      errorEl.style.display = 'block';
+    }
+  });
+
+  document.getElementById('disableNotifsBtn').addEventListener('click', async () => {
+    try {
+      const sub = await getExistingPushSubscription();
+      if (sub) {
+        if (supabase) {
+          await supabase.from(PUSH_TABLE).delete().eq('endpoint', sub.endpoint);
+        }
+        await sub.unsubscribe();
+      }
+    } catch (e) {
+      console.error('Error al desactivar avisos:', e);
+    }
+    await updateNotifUI();
+  });
 
   // ---------- Lógica original de la app ----------
   function daysUntil(dateStr) {
@@ -569,6 +676,8 @@
     document.getElementById('syncCodeInput').value = cfg?.code || '';
     document.getElementById('syncRemoveBtn').style.display = cfg ? 'block' : 'none';
     document.getElementById('syncError').style.display = 'none';
+    document.getElementById('notifError').style.display = 'none';
+    updateNotifUI();
   });
   document.getElementById('closeSyncModal').addEventListener('click', () => syncOverlay.classList.remove('open'));
   syncOverlay.addEventListener('click', () => syncOverlay.classList.remove('open'));
